@@ -114,7 +114,7 @@ const C={
  cerimonia:{nm:'Momento da cerimônia',f:[['t','Momento (quem entra / o que acontece)'],['music','Música'],['notes','Detalhes (placa, flores, quem acompanha…)','area']]},
  guests:{nm:'Convidado',f:[['name','Nome (ou família)'],['n','Nº de pessoas','num'],['side','Lado','sel',['','Noivo','Noiva','Os dois']],['group','Grupo (família, amigos, trabalho…)'],['mark','Situação na lista','sel',['Certo','Talvez','Não chamar']],['rsvp','Presença','sel',['Pendente','Confirmado','Não vai']],['phone','Telefone'],['notes','Anotações','area']]}
 };
-const S={tasks:[],vendors:[],items:[],padrinhos:[],guests:[],cerimonia:[],cfg:{}};
+const S={tasks:[],vendors:[],items:[],padrinhos:[],guests:[],cerimonia:[],rsvp:[],cfg:{}};
 let view='inicio', filt={}, q='', loaded=false;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -156,6 +156,7 @@ function vInicio(){
  const pays=S.vendors.filter(v=>v.nextPay).sort((a,b)=>a.nextPay<b.nextPay?-1:1).slice(0,3);
  const conf=S.guests.filter(g=>g.rsvp==='Confirmado').reduce((a,g)=>a+(+g.n||1),0),gt=S.guests.reduce((a,g)=>a+(+g.n||1),0);
  return `<div class="hero"><div class="big">${d>0?d:0}</div><p>${d>0?'dias para o grande dia':'É hoje!'}<br>${late?`<b>${late} tarefa${late>1?'s':''} atrasada${late>1?'s':''}</b>`:'Nenhuma tarefa atrasada'}</p></div>
+ ${pend().length?`<div class="stat" style="margin-top:16px"><b>${pend().length} ${pend().length>1?'respostas':'resposta'} do site para conferir</b><button class="link" onclick="location.hash='convidados'">Conferir em Convidados</button></div>`:''}
  <h2>Caixa dos padrinhos</h2>
  <div class="stat"><span>${P?`${mont} de ${P} montadas · ${ent} entregues`:'Cadastre os padrinhos na aba Padrinhos'} · ${dl>0?`faltam ${dl} dias para 31 de janeiro`:'prazo de janeiro passou'}</span>
  <div class="bar"><i style="width:${P?mont/P*100:0}%"></i></div><div class="bar"><i class="b2" style="width:${P?ent/P*100:0}%"></i></div>
@@ -217,13 +218,21 @@ function vConv(){
  if(f!=='Todos')L=L.filter(g=>gf(g,f));
  if(q)L=L.filter(g=>(g.name+' '+(g.group||'')).toLowerCase().includes(q.toLowerCase()));
  const sum=a=>a.reduce((s,g)=>s+(+g.n||1),0);
- return `<h2>Convidados</h2>
+ return `<h2>Convidados</h2>${vPend()}
  <div class="stats"><div class="stat"><b>${sum(S.guests.filter(g=>g.mark==='Certo'))}</b><span>certos</span></div><div class="stat"><b>${sum(S.guests.filter(g=>(g.mark||'Talvez')==='Talvez'))}</b><span>talvez</span></div><div class="stat"><b>${sum(S.guests.filter(g=>g.rsvp==='Confirmado'))}</b><span>confirmaram</span></div></div>
  <div class="note"><span class="dot az"></span>certo · sem bolinha: talvez · <span class="dot vm"></span>não chamar. Os números contam pessoas, com crianças e bebês.</div>
  <input class="search" id="q" type="search" placeholder="Buscar convidado" value="${esc(q)}" style="margin-top:14px">
  <div class="chips">${['Todos','Certo','Talvez','Não chamar','Pendente','Confirmado','Não vai','Noivo','Noiva'].map(k=>`<button class="chip ${f===k?'on':''}" data-fl="cv" data-v="${k}">${k}</button>`).join('')}</div>
  <div class="list" id="glist">${gRows(L)}</div>
  <button class="link" id="bulk">Colar uma lista de nomes</button>`}
+// Respostas do site cujo nome não bateu com um único convidado. Cada pessoa da resposta é conferida em separado.
+const pend=()=>S.rsvp.slice().sort((a,b)=>(a.em||'')<(b.em||'')?-1:1).flatMap(r=>(r.pend||[]).map((nome,i)=>({r,nome,i})));
+const vPend=()=>{const L=pend();return L.length?`<h3 class="month"><span>Para conferir</span><span>${L.length}</span></h3><div class="list" style="margin-bottom:16px">${L.map(({r,nome,i})=>`<div class="row" data-pd="${esc(r.id)}" data-i="${i}"><div class="t"><b>${esc(nome)}</b><span>${nome===r.nome?'Respondeu pelo site':'Vai com '+esc(r.nome)}</span></div><span class="tag ${r.vai?'ok':'late'}">${r.vai?'Vai':'Não vai'}</span></div>`).join('')}</div>`:''};
+const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(' ').filter(w=>w.length>1&&!['da','de','do','das','dos','dna','dona','sr','sra','vo','tia','tio'].includes(w));
+function perto(a,b){if(a===b)return true;if(Math.min(a.length,b.length)<3)return false;if(a.startsWith(b)||b.startsWith(a))return true;
+ if(Math.abs(a.length-b.length)>1||a[0]!==b[0])return false;let i=0;while(i<a.length&&a[i]===b[i])i++;let j=0;while(j<Math.min(a.length,b.length)-i&&a[a.length-1-j]===b[b.length-1-j])j++;return Math.max(a.length,b.length)-i-j<=1}
+function parecidos(nome){const n=norm(nome);if(!n.length)return[];return S.guests.map(g=>{const m=norm(g.name);let p=0;if(m[0]&&perto(n[0],m[0]))p+=n[0]===m[0]?3:2;p+=2*n.slice(1).filter(w=>m.includes(w)).length;if(m.length>1&&m.slice(1).every(w=>!n.includes(w)))p-=1;return{g,p}}).filter(x=>x.p>1).sort((a,b)=>b.p-a.p||gs(a.g,b.g)).slice(0,6).map(x=>x.g)}
+const gInfo=g=>[g.side&&'Lado: '+g.side,g.group,+g.n>1?g.n+' pessoas':'',g.notes,g.rsvp&&g.rsvp!=='Pendente'?g.rsvp:''].filter(Boolean).join(' · ');
 const gs=(a,b)=>((+a.num||9999)-(+b.num||9999))||(a.name||'').localeCompare(b.name||'');
 const gf=(g,f)=>['Pendente','Confirmado','Não vai'].includes(f)?(g.rsvp||'Pendente')===f:['Certo','Talvez','Não chamar'].includes(f)?(g.mark||'Talvez')===f:g.side===f;
 function gRows(L){return L.map(g=>`<div class="row" data-c="guests" data-id="${esc(g.id)}"><div class="t"><b>${g.mark==='Certo'?'<span class="dot az"></span>':g.mark==='Não chamar'?'<span class="dot vm"></span>':''}${esc(g.name)}</b><span>${[g.side,g.group,+g.n>1?g.n+' pessoas':'',g.notes].filter(Boolean).map(esc).join(' · ')}</span></div><span class="tag ${g.rsvp==='Confirmado'?'ok':g.rsvp==='Não vai'?'late':''}">${esc(g.rsvp||'Pendente')}</span></div>`).join('')||'<p class="empty">Nenhum convidado.</p>'}
@@ -243,6 +252,7 @@ $('#app').addEventListener('click',e=>{
  if(e.target.id==='cfgBtn'){cfgSheet();return}
  if(e.target.id==='addBox'){edit('items',null,{cat:'Caixa dos padrinhos'});return}
  if(e.target.id==='bulk'){bulkSheet();return}
+ const pdr=e.target.closest('[data-pd]');if(pdr){conferir(pdr.dataset.pd,+pdr.dataset.i);return}
  const r=e.target.closest('.row[data-id]');if(r){edit(r.dataset.c,r.dataset.id)}
 });
 $('#app').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const f=filt.cv||'Todos';let L=S.guests.slice().sort(gs);if(f!=='Todos')L=L.filter(g=>gf(g,f));if(q)L=L.filter(g=>(g.name+' '+(g.group||'')).toLowerCase().includes(q.toLowerCase()));$('#glist').innerHTML=gRows(L)}});
@@ -255,14 +265,14 @@ async function rpc(fn,body){const r=await fetch(API+fn,{method:'POST',headers:{a
  if(!r.ok){let m='';try{m=(await r.json()).message||''}catch{}const e=new Error(m||r.status);e.bad=/codigo invalido/.test(m);throw e}
  return r.status===204?null:r.json().catch(()=>null)}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-function apply(rows){const N={tasks:[],vendors:[],items:[],padrinhos:[],guests:[],cerimonia:[]};let cfg={};
+function apply(rows){const N={tasks:[],vendors:[],items:[],padrinhos:[],guests:[],cerimonia:[],rsvp:[]};let cfg={};
  for(const r of rows){if(r.col==='config'&&r.id==='main')cfg={...r.data};else if(N[r.col])N[r.col].push({...r.data,id:r.id})}
  Object.assign(S,N);S.cfg=cfg}
 let busy=0;
 async function load(){if(!code)return gate();try{const rows=await rpc('casamento_list',{});if(busy)return;apply(rows||[]);loaded=true;
  const a=document.activeElement;if(a&&a.id==='q')return;render()}catch(e){if(e.bad){try{localStorage.removeItem('casamento_code')}catch{}code='';gate('Código incorreto.')}else if(!loaded){loaded=true;render();toast('Sem internet. Tentando de novo…')}}}
-async function put(col,id,data){busy++;try{await rpc('casamento_put',{p_col:col,p_id:id,p_data:data})}catch(e){toast('Não foi possível salvar. Confira a internet.');busy--;load();return}busy--}
-async function save(col,id,data){id=id||newId();const c={...data};const L=S[col],i=L.findIndex(x=>x.id===id);if(i>=0)L[i]={...c,id};else L.push({...c,id});render();await put(col,id,c)}
+async function put(col,id,data){busy++;try{await rpc('casamento_put',{p_col:col,p_id:id,p_data:data})}catch(e){toast('Não foi possível salvar. Confira a internet.');busy--;load();return false}busy--;return true}
+async function save(col,id,data){id=id||newId();const c={...data};const L=S[col],i=L.findIndex(x=>x.id===id);if(i>=0)L[i]={...c,id};else L.push({...c,id});render();return put(col,id,c)}
 async function del(col,id){S[col]=S[col].filter(x=>x.id!==id);render();busy++;try{await rpc('casamento_del',{p_col:col,p_id:id})}catch{toast('Não foi possível excluir.');busy--;load();return}busy--}
 async function move(id,d){const L=S.cerimonia.slice().sort((a,b)=>(+a.ord||0)-(+b.ord||0));const i=L.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=L.length)return;
  L.splice(j,0,L.splice(i,1)[0]);const ch=[];L.forEach((x,k)=>{const o=(k+1)*10;if(+x.ord!==o){x.ord=o;ch.push(x)}});S.cerimonia=L;render();for(const x of ch)await put('cerimonia',x.id,strip(x))}
@@ -287,6 +297,27 @@ function edit(col,id,preset={}){
  if(it){const b=$('#delB');b.onclick=()=>{if(b.dataset.s){del(col,id);close()}else{b.dataset.s=1;b.textContent='Toque de novo para excluir'}}}
  $('#fm').onsubmit=e=>{e.preventDefault();const d={...v};spec.f.forEach(([k,,t])=>{const x=$('#f_'+k).value.trim();d[k]=t==='num'?(x===''?null:+x.replace(',','.')):x});
   if(!d[spec.f[0][0]]){toast('Preencha o primeiro campo.');return}save(col,id,d);close()};
+}
+function conferir(id,i){const r=S.rsvp.find(x=>x.id===id),nome=r&&r.pend[i];if(!nome)return;
+ const L=parecidos(nome),outros=S.guests.filter(g=>!L.includes(g)).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+ $('#panel').innerHTML=`<h2>${esc(nome)}</h2><p style="margin:8px 0 0">${r.vai?'Confirmou que vai':'Avisou que não vai'}${nome===r.nome?'':', na resposta de '+esc(r.nome)}.</p>
+  ${nome===r.nome&&(r.outros||[]).length?`<p class="note">Vai com: ${r.outros.map(esc).join(', ')}</p>`:''}${nome===r.nome&&r.recado?`<p class="note">Recado: ${esc(r.recado)}</p>`:''}
+  <h3>${L.length?'Quem é na sua lista?':'Não achei nome parecido na lista'}</h3>
+  ${L.length?`<div class="list">${L.map(g=>`<div class="row" style="cursor:default"><div class="t"><b>${esc(g.name)}</b><span>${esc(gInfo(g))}</span></div><button type="button" class="chip" data-eh="${esc(g.id)}">É esta pessoa</button></div>`).join('')}</div>`:''}
+  <label for="po">Outra pessoa da lista</label><select id="po"><option value="">Escolher…</option>${outros.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}${gInfo(g)?' ('+esc(gInfo(g))+')':''}</option>`).join('')}</select><button type="button" class="btn" id="pok" style="width:100%;margin-top:10px;display:none"></button>
+  <div class="btns"><button type="button" class="btn" id="pn">É convidado novo</button><button type="button" class="btn sec" id="canB">Depois</button></div>
+  <button type="button" class="btn del" id="px" style="width:100%;margin-top:8px">Descartar resposta</button>`;
+ $('#sheet').classList.add('open');$('#canB').onclick=close;
+ const rsvp=r.vai?'Confirmado':'Não vai';
+ const nota=nome===r.nome?[`Respondeu pelo site como ${nome}`,(r.outros||[]).length?'Vai com: '+r.outros.join(', '):'',r.recado?'Recado: '+r.recado:''].filter(Boolean).join('. '):`Confirmado pelo site como ${nome}, com ${r.nome}`;
+ const fim=async()=>{const p=r.pend.slice();p.splice(i,1);close();if(p.length)await save('rsvp',r.id,{...strip(r),pend:p});else await del('rsvp',r.id)};
+ const eh=async gid=>{const g=S.guests.find(x=>x.id===gid);if(!g)return;$('#panel').querySelectorAll('button').forEach(b=>b.disabled=true);
+  if(!await save('guests',g.id,{...strip(g),rsvp,notes:[g.notes,nota].filter(Boolean).join(' | ')}))return close();await fim();toast(`${g.name}: ${rsvp}`)};
+ $('#panel').querySelectorAll('[data-eh]').forEach(b=>b.onclick=()=>eh(b.dataset.eh));
+ $('#po').onchange=e=>{const o=e.target,b=$('#pok');b.style.display=o.value?'':'none';b.textContent='É esta pessoa: '+(S.guests.find(g=>g.id===o.value)?.name||'')};
+ $('#pok').onclick=()=>eh($('#po').value);
+ $('#pn').onclick=async e=>{e.target.disabled=true;if(!await save('guests',null,{name:nome,n:1,side:'',group:'Pelo site',mark:'Certo',rsvp,notes:nota}))return close();await fim();toast(nome+' entrou na lista')};
+ $('#px').onclick=e=>{const b=e.target;if(!b.dataset.s){b.dataset.s=1;b.textContent='Toque de novo para descartar';return}fim()};
 }
 function cfgSheet(){
  $('#panel').innerHTML=`<h2>Ajustes</h2><form id="fm"><label for="c1">Nome da noiva</label><input id="c1"><label for="c2">Nome do noivo</label><input id="c2"><label for="c3">Dinheiro guardado (R$)</label><input id="c3" type="number" inputmode="decimal" min="0" step="any"><div class="btns"><button type="button" class="btn sec" id="canB">Cancelar</button><button class="btn">Salvar</button></div></form>`;
