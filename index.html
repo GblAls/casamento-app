@@ -9,7 +9,6 @@
 <meta name="theme-color" content="#6e1d3c">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="manifest" href="manifest.json">
 <title>Nosso casamento</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
@@ -137,8 +136,12 @@ convidados:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.8 3.4-6 6.5-6s5
 const TABS=[['inicio','Início'],['cronograma','Agenda'],['cerimonia','Cerimônia'],['gastos','Gastos'],['compras','Compras'],['padrinhos','Padrinhos'],['convidados','Convidados']];
 $('#nav').innerHTML=TABS.map(([k,l])=>`<a href="#${k}" data-k="${k}"><svg viewBox="0 0 24 24">${ICON[k]}</svg>${l}</a>`).join('');
 
-function go(){const h=location.hash.slice(1);view=TABS.some(t=>t[0]===h)?h:'inicio';q='';render();window.scrollTo(0,0)}
-addEventListener('hashchange',go);
+// O link particular (#k=codigo) entra sem digitar. O codigo fica no endereco para o icone da Tela de Inicio tambem leva-lo.
+function hashParts(){const o={k:'',tab:''};for(const p of location.hash.slice(1).split('&')){if(p.startsWith('k=')){try{o.k=decodeURIComponent(p.slice(2)).trim().toLowerCase()}catch{}}else if(p)o.tab=p}return o}
+function keepKey(){const{tab}=hashParts(),h=[code?'k='+encodeURIComponent(code):'',tab].filter(Boolean).join('&');history.replaceState(null,'',location.pathname+location.search+(h?'#'+h:''))}
+function useKey(){const{k}=hashParts();if(k&&k!==code){code=k;try{localStorage.setItem('casamento_code',k)}catch{}document.body.classList.remove('locked');return true}return false}
+function go(){const novo=useKey(),h=hashParts().tab;keepKey();view=TABS.some(t=>t[0]===h)?h:'inicio';q='';render();window.scrollTo(0,0);return novo}
+addEventListener('hashchange',()=>{if(go())load()});
 
 const ADDFOR={cronograma:'tasks',gastos:'vendors',compras:'items',padrinhos:'padrinhos',convidados:'guests',inicio:'tasks',cerimonia:'cerimonia'};
 
@@ -266,8 +269,8 @@ async function save(col,id,data){id=id||newId();const c={...data};const L=S[col]
 async function del(col,id){S[col]=S[col].filter(x=>x.id!==id);render();busy++;try{await rpc('casamento_del',{p_col:col,p_id:id})}catch{toast('Não foi possível excluir.');busy--;load();return}busy--}
 async function move(id,d){const L=S.cerimonia.slice().sort((a,b)=>(+a.ord||0)-(+b.ord||0));const i=L.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=L.length)return;
  L.splice(j,0,L.splice(i,1)[0]);const ch=[];L.forEach((x,k)=>{const o=(k+1)*10;if(+x.ord!==o){x.ord=o;ch.push(x)}});S.cerimonia=L;render();for(const x of ch)await put('cerimonia',x.id,strip(x))}
-function gate(msg){document.body.classList.add('locked');$('#app').innerHTML=`<form class="gate" id="gf"><h2>Nosso casamento</h2><p class="note">Digite o código de acesso do casal. Só precisa fazer isso uma vez neste celular.</p><input id="gc" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="código" aria-label="Código de acesso"><p class="note" style="color:var(--late)">${esc(msg||'')}</p><button class="btn" style="width:100%">Entrar</button></form>`;
- $('#gf').onsubmit=e=>{e.preventDefault();code=$('#gc').value.trim().toLowerCase();try{localStorage.setItem('casamento_code',code)}catch{}document.body.classList.remove('locked');$('#app').innerHTML='<p class="empty">Carregando…</p>';load()}}
+function gate(msg){keepKey();document.body.classList.add('locked');$('#app').innerHTML=`<form class="gate" id="gf"><h2>Nosso casamento</h2><p class="note">Digite o código de acesso do casal. Só precisa fazer isso uma vez neste celular.</p><input id="gc" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="código" aria-label="Código de acesso"><p class="note" style="color:var(--late)">${esc(msg||'')}</p><button class="btn" style="width:100%">Entrar</button></form>`;
+ $('#gf').onsubmit=e=>{e.preventDefault();code=$('#gc').value.trim().toLowerCase();try{localStorage.setItem('casamento_code',code)}catch{}keepKey();document.body.classList.remove('locked');$('#app').innerHTML='<p class="empty">Carregando…</p>';load()}}
 
 function close(){$('#sheet').classList.remove('open')}
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')close()});
